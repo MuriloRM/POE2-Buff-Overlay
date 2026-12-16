@@ -3,3 +3,9 @@ __pycache__/
 region.txt
 settings.txt
 *Copy*.py
+*.new.exe
+update.bat
+build/
+dist/
+build.bat
+*.spec
