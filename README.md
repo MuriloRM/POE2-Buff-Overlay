@@ -2,7 +2,7 @@
 
 Copies the Path of Exile 2 buff icons into a small window you can place anywhere.
 
-Download `POE2 Buff Overlay.exe` from [Releases](https://github.com/MuriloRM/POE2-Buff-Overlay/releases). Python is not required. Keep the exe in its own folder. Settings and saved buffs are stored next to it.
+Download `POE2 Buff Overlay.exe` from [Releases](https://github.com/MuriloRM/POE2-Buff-Overlay/releases). Keep the exe in its own folder. Settings and saved buffs are stored next to it.
 
 ## First launch
 
