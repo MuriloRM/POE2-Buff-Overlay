@@ -1,0 +1,1 @@
+Drop buff icon PNGs here that show both a charge and a countdown. Crop to the square frame only, with no digits. The overlay copies the icon plus both lines underneath.

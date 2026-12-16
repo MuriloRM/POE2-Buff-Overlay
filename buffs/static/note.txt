@@ -1,0 +1,1 @@
+Drop timeless buff icon PNGs here. Crop each file to the square frame only, with no number. The overlay draws the saved picture.

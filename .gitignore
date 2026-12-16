@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+region.txt
+settings.txt
+*Copy*.py
