@@ -40,6 +40,7 @@ MATCH_THRESHOLD = 0.82
 EXTRA_HEIGHT_BELOW = 28   # dynamic: one line, a timer or a charge
 EXTRA_HEIGHT_BOTH = 56    # dynamic2: charge and timer stacked
 HOLD_FRAMES = 2
+APPEAR_HITS = 2
 UPDATE_MS = 200
 ICON_PADDING = 2
 OVERLAP_THRESH = 0.5
@@ -52,7 +53,7 @@ UPDATE_MS_STEP = 50
 SCALE_MIN = 20
 SCALE_MAX = 400
 SCALE_STEP = 10
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 GITHUB_REPO = "MuriloRM/POE2-Buff-Overlay"
 IDLE_LIMITS = {
     "idle_after_s": (1, 600),
@@ -1280,7 +1281,15 @@ class IconOverlay:
         y = self.root.winfo_y()
         self.root.geometry(f"{width}x{height}+{x}+{y}")
 
+    def _appear_hits_needed(self):
+        if self._idle_since is not None and time.monotonic() - self._idle_since >= self.settings["idle_after_s"]:
+            return 1
+        return APPEAR_HITS
+
     def _apply_hold(self, hits, frame):
+        loaded = {template["key"] for template in self.templates}
+        self.shown = [entry for entry in self.shown if entry["key"] in loaded]
+        needed = self._appear_hits_needed()
         used = set()
         for hit in hits:
             best_i = None
@@ -1289,7 +1298,7 @@ class IconOverlay:
                     best_i = i
                     break
             if best_i is None:
-                self.shown.append({"key": hit["key"], "misses": 0})
+                self.shown.append({"key": hit["key"], "misses": 0, "hits": 0})
                 best_i = len(self.shown) - 1
             used.add(best_i)
             entry = self.shown[best_i]
@@ -1300,27 +1309,32 @@ class IconOverlay:
                 w=hit["w"],
                 h=hit["h"],
                 misses=0,
+                hits=entry.get("hits", 0) + 1,
                 bgr=hit["bgr"],
                 extra=hit.get("extra", 0),
             )
-            if entry["extra"] > 0:
-                entry["crop"] = self._dynamic_crop(frame, hit)
+            if entry["extra"] > 0 and entry["hits"] >= needed:
+                entry["strip"] = self._live_strip(hit)
 
         kept = []
         for i, entry in enumerate(self.shown):
             if i not in used:
+                if entry.get("hits", 0) < needed:
+                    continue
                 entry["misses"] += 1
             if entry["misses"] <= HOLD_FRAMES:
                 kept.append(entry)
         self.shown = kept
 
-    def _dynamic_crop(self, frame, hit):
-        """Copy the icon plus its extra pixels from the screen, past the detection box."""
+    def _live_strip(self, hit):
+        """Copy only the live numbers under a saved icon, never the icon art itself."""
         extra = max(0, int(hit.get("extra", 0)))
+        if extra <= 0:
+            return None
         left = int(self.region["left"] + hit["x"])
-        top = int(self.region["top"] + hit["y"])
+        top = int(self.region["top"] + hit["y"] + hit["h"])
         width = int(hit["w"])
-        height = int(hit["h"] + extra)
+        height = extra
         bounds = self.sct.monitors[0]
         right_limit = bounds["left"] + bounds["width"]
         bottom_limit = bounds["top"] + bounds["height"]
@@ -1368,9 +1382,13 @@ class IconOverlay:
                 hits = match_templates(frame, self.templates)
                 self._note_idle(bool(hits))
                 self._apply_hold(hits, frame)
-                if self.shown:
+                visible = [
+                    entry for entry in self.shown
+                    if entry.get("hits", 0) >= self._appear_hits_needed()
+                ]
+                if visible:
                     self._template_drawn = False
-                    self._redraw()
+                    self._redraw(visible)
                 elif self.settings["show_template"]:
                     self._show_template()
                 else:
@@ -1391,21 +1409,21 @@ class IconOverlay:
         self.photo_images.append(photo)
         return photo
 
-    def _redraw(self):
+    def _redraw(self, entries):
         self.canvas.delete("all")
         self.photo_images.clear()
 
-        entries = sorted(self.shown, key=lambda item: item["x"])
+        entries = sorted(entries, key=lambda item: item["x"])
         x_offset = ICON_PADDING
         max_h = 0
 
         for entry in entries:
-            if entry.get("extra", 0) > 0:
-                source = entry.get("crop")
-                if source is None:
-                    source = entry["bgr"]
-            else:
-                source = entry["bgr"]
+            source = entry["bgr"]
+            strip = entry.get("strip")
+            if strip is not None and strip.size:
+                if strip.shape[1] != source.shape[1]:
+                    strip = cv2.resize(strip, (source.shape[1], strip.shape[0]))
+                source = np.vstack([source, strip])
             photo = self._scaled_photo(source)
             self.canvas.create_image(x_offset, ICON_PADDING, image=photo, anchor="nw")
             x_offset += photo.width() + ICON_PADDING
