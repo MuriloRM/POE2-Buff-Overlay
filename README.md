@@ -8,6 +8,8 @@ Download `POE2 Buff Overlay.exe` from [Releases](https://github.com/MuriloRM/POE
 
 Click the top-left of the buff bar, then the bottom-right below the numbers. That area is remembered. You can pick it again from the Window tab.
 
+The program reads those buffs off the screen, so that part of the screen has to stay visible. Another overlay on top of them will block detection.
+
 ## Adding buffs
 
 On the Buffs tab, choose **Capture icon**, click the two corners of the icon square (leave the numbers out), then name it.
