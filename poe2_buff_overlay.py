@@ -47,13 +47,15 @@ OVERLAP_THRESH = 0.5
 MIN_REGION_PX = 40
 TRANSPARENT_COLOR = "#ff00ff"
 ALPHA_MIN = 0.25
-UPDATE_MS_MIN = 100
+UPDATE_MS_MIN = 50
 UPDATE_MS_MAX = 400
 UPDATE_MS_STEP = 50
 SCALE_MIN = 20
 SCALE_MAX = 400
 SCALE_STEP = 10
-APP_VERSION = "0.1.1"
+GAP_MIN = 0
+GAP_MAX = 30
+APP_VERSION = "0.1.2"
 GITHUB_REPO = "MuriloRM/POE2-Buff-Overlay"
 IDLE_LIMITS = {
     "idle_after_s": (1, 600),
@@ -82,6 +84,7 @@ DEFAULT_SETTINGS = {
     "show_template": 0,
     "update_ms": UPDATE_MS,
     "scale": 100,
+    "buff_gap": ICON_PADDING,
     "close_to_tray": 0,
     "minimize_to_tray": 0,
     "idle_after_s": 30,
@@ -315,6 +318,7 @@ def load_settings():
     settings["close_to_tray"] = 1 if settings["close_to_tray"] else 0
     settings["minimize_to_tray"] = 1 if settings["minimize_to_tray"] else 0
     settings["scale"] = min(SCALE_MAX, max(SCALE_MIN, int(settings["scale"])))
+    settings["buff_gap"] = min(GAP_MAX, max(GAP_MIN, int(settings["buff_gap"])))
     for key, (low, high) in IDLE_LIMITS.items():
         settings[key] = min(high, max(low, int(settings[key])))
     if settings["idle_long_after_s"] < settings["idle_after_s"]:
@@ -332,6 +336,7 @@ def save_settings(settings):
         f"show_template={int(settings['show_template'])}",
         f"update_ms={int(settings['update_ms'])}",
         f"scale={int(settings['scale'])}",
+        f"buff_gap={int(settings['buff_gap'])}",
         f"close_to_tray={int(settings['close_to_tray'])}",
         f"minimize_to_tray={int(settings['minimize_to_tray'])}",
         f"idle_after_s={int(settings['idle_after_s'])}",
@@ -723,6 +728,19 @@ class IconOverlay:
         scale.pack(anchor="w")
         tk.Label(display, text="20% to 400%. 100% is the captured size.").pack(anchor="w")
 
+        tk.Label(display, text="Distance between buffs").pack(anchor="w", pady=(8, 0))
+        gap = tk.Scale(
+            display,
+            from_=GAP_MIN,
+            to=GAP_MAX,
+            orient="horizontal",
+            length=280,
+            command=self._on_gap,
+        )
+        gap.set(int(self.settings["buff_gap"]))
+        gap.pack(anchor="w")
+        tk.Label(display, text="0 to 30 px.").pack(anchor="w")
+
         self.template_var = tk.IntVar(value=self.settings["show_template"])
         tk.Checkbutton(
             display,
@@ -915,6 +933,16 @@ class IconOverlay:
         self.settings["scale"] = min(SCALE_MAX, max(SCALE_MIN, snapped))
         save_settings(self.settings)
         self._template_drawn = False
+
+    def _on_gap(self, value):
+        self.settings["buff_gap"] = min(GAP_MAX, max(GAP_MIN, int(float(value))))
+        save_settings(self.settings)
+        visible = [
+            entry for entry in self.shown
+            if entry.get("hits", 0) >= self._appear_hits_needed()
+        ]
+        if visible:
+            self._redraw(visible)
 
     def _region_text(self):
         region = self.region
@@ -1414,10 +1442,11 @@ class IconOverlay:
         self.photo_images.clear()
 
         entries = sorted(entries, key=lambda item: item["x"])
+        gap = min(GAP_MAX, max(GAP_MIN, int(self.settings.get("buff_gap", ICON_PADDING))))
         x_offset = ICON_PADDING
         max_h = 0
 
-        for entry in entries:
+        for index, entry in enumerate(entries):
             source = entry["bgr"]
             strip = entry.get("strip")
             if strip is not None and strip.size:
@@ -1426,11 +1455,13 @@ class IconOverlay:
                 source = np.vstack([source, strip])
             photo = self._scaled_photo(source)
             self.canvas.create_image(x_offset, ICON_PADDING, image=photo, anchor="nw")
-            x_offset += photo.width() + ICON_PADDING
+            x_offset += photo.width()
+            if index < len(entries) - 1:
+                x_offset += gap
             max_h = max(max_h, photo.height())
 
         if max_h > 0:
-            self._set_size(x_offset, max_h + ICON_PADDING * 2)
+            self._set_size(x_offset + ICON_PADDING, max_h + ICON_PADDING * 2)
 
 
 _instance_mutex = None
